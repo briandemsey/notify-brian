@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: notify-brian
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    envVars:
+      - key: SMTP_USERNAME
+        value: bdemsey@gmail.com
+      - key: SMTP_PASSWORD
+        sync: false  # Set manually in Render dashboard
+      - key: FROM_EMAIL
+        value: noreply@hallucinations.cloud
+      - key: WEBHOOK_SECRET
+        generateValue: true
