@@ -1,15 +1,22 @@
 """
-Webhook receiver for ASSIST - sends email notification to Brian when new requests arrive.
-Deployed on Render, called by Supabase Database Webhook.
+ASSIST Backend API - handles webhooks and dashboard queries.
+Deployed on Render.
 """
 import os
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from flask import Flask, request, jsonify
+from flask_cors import CORS
+from supabase import create_client
 from datetime import datetime
 
 app = Flask(__name__)
+CORS(app, origins=["https://assist.hallucinations.cloud"])
+
+# Supabase config (service role key for admin access)
+SUPABASE_URL = os.getenv("SUPABASE_URL", "https://pfubissplmrtyqleolqe.supabase.co")
+SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")
 
 # Gmail SMTP configuration (same as Hallucinations.cloud)
 SMTP_SERVER = "smtp.gmail.com"
@@ -117,6 +124,56 @@ View in dashboard: https://assist.hallucinations.cloud/dashboard.html
         server.sendmail(FROM_EMAIL, TO_EMAIL, msg.as_string())
 
     print(f"Email sent to {TO_EMAIL}")
+
+def get_supabase():
+    """Get Supabase client with service role key."""
+    if not SUPABASE_KEY:
+        raise Exception("SUPABASE_SERVICE_KEY not configured")
+    return create_client(SUPABASE_URL, SUPABASE_KEY)
+
+# ── DASHBOARD API ENDPOINTS ──
+
+@app.route("/api/queue", methods=["GET"])
+def get_queue():
+    """Get all requests from vta_queue view."""
+    try:
+        sb = get_supabase()
+        result = sb.table("vta_queue").select("*").order("queue_position", desc=False).execute()
+        return jsonify({"data": result.data})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route("/api/request/<request_id>", methods=["PATCH"])
+def update_request(request_id):
+    """Update a request (status, brian_notes, etc.)."""
+    try:
+        sb = get_supabase()
+        updates = request.json
+        result = sb.table("vta_requests").update(updates).eq("id", request_id).execute()
+        return jsonify({"data": result.data})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route("/api/exchange", methods=["POST"])
+def add_exchange():
+    """Add a new exchange (Brian's reply)."""
+    try:
+        sb = get_supabase()
+        data = request.json
+        result = sb.table("vta_exchanges").insert(data).execute()
+        return jsonify({"data": result.data})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route("/api/exchanges/<request_id>", methods=["GET"])
+def get_exchanges(request_id):
+    """Get all exchanges for a request."""
+    try:
+        sb = get_supabase()
+        result = sb.table("vta_exchanges").select("*").eq("request_id", request_id).order("created_at").execute()
+        return jsonify({"data": result.data})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", 5000))
