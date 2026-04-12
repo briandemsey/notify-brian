@@ -154,6 +154,17 @@ def update_request(request_id):
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+@app.route("/api/request/<request_id>", methods=["DELETE"])
+def delete_request(request_id):
+    """Delete a request and its exchanges."""
+    try:
+        sb = get_supabase()
+        # Exchanges are deleted automatically via CASCADE
+        result = sb.table("vta_requests").delete().eq("id", request_id).execute()
+        return jsonify({"data": result.data, "deleted": True})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
 @app.route("/api/exchange", methods=["POST"])
 def add_exchange():
     """Add a new exchange (Brian's reply)."""
